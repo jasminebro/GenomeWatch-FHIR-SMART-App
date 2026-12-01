@@ -3,107 +3,142 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>My patient record | SMART Patient App</title>
+  <title>GenomeWatch | Genomic &amp; Phenotypic Case Dashboard</title>
   <script src="https://cdn.jsdelivr.net/npm/fhirclient@3.0.1/bundle/fhir-client.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js"></script>
-  <style>
-    * { box-sizing: border-box; }
-    body {
-      margin: 0;
-      background: #f3f6f8;
-      color: #192d3a;
-      font: 1rem/1.55 system-ui, sans-serif;
-    }
-    main { max-width: 46rem; margin: auto; padding: clamp(1rem, 5vw, 3rem); }
-    h1 { font-size: clamp(1.8rem, 5vw, 2.5rem); line-height: 1.15; margin: 0 0 1.5rem; }
-    h2 { font-size: 1.25rem; margin: 0 0 1rem; }
-    .card { background: #fff; border: 1px solid #cbd7df; border-radius: .75rem; padding: clamp(1rem, 4vw, 1.5rem); }
-    .card + .card { margin-top: 1rem; }
-    dl, dd { margin: 0; }
-    dt { font-weight: 600; }
-    .identity { display: grid; grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr)); gap: .75rem 1.25rem; }
-    .identity dd { overflow-wrap: anywhere; }
-    .result { display: grid; grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr)); gap: .25rem 1rem; padding: .75rem 0; border-top: 1px solid #d8e1e7; }
-    .result dd { font-variant-numeric: tabular-nums; }
-    .date { display: block; color: #455966; font-size: .9rem; }
-    .error { color: #8a1f1f; }
-    a { color: #005e70; display: inline-block; padding: .4rem 0; }
-    a:focus-visible { outline: 3px solid #005e70; outline-offset: 3px; }
-    nav { display: flex; flex-wrap: wrap; gap: .5rem 1.25rem; }
-    button, input { font: inherit; }
-    button { padding: .5rem .8rem; }
-    input { width: 100%; padding: .5rem; }
-    #share-output label { display: block; font-weight: 600; }
-    #qr { margin-top: 1rem; }
-    #qr img, #qr canvas { max-width: 100%; height: auto; }
-    footer { margin-top: 1rem; }
-  </style>
+  <link rel="stylesheet" href="./dashboard.css">
+  <script src="./genomewatch.js" defer></script>
 </head>
 <body>
-  <main>
-    <h1>My patient record</h1>
+  <header class="masthead">
+    <div class="shell">
+      <p class="brand">GenomeWatch</p>
+      <h1>Genomic &amp; Phenotypic Case Dashboard</h1>
+    </div>
+  </header>
+  <main class="shell">
     <p id="page-status" role="status">Checking your sign-in…</p>
     <p id="page-error" class="error" role="alert"></p>
 
     <section id="signed-out" class="card" aria-label="Signed out" hidden>
-      <p>Sign in to view your patient record.</p>
+      <p>Sign in with SMART to review a patient’s genomic findings, phenotypes, and gene–disease evidence.</p>
       <nav aria-label="Signed-out options">
-        <a href="./launch.html">Sign in</a>
+        <a class="action" href="./launch.html">Sign in</a>
+        <a class="secondary" href="./?demo=1">View synthetic case</a>
+        <a href="./launch/launch.html">Choose a sandbox patient</a>
         <a href="./health.html">Health check</a>
       </nav>
     </section>
 
     <div id="record" hidden>
       <section class="card" aria-labelledby="identity-heading">
-        <h2 id="identity-heading">Patient details</h2>
+        <div class="section-heading">
+          <h2 id="identity-heading">Patient</h2>
+          <span id="case-mode" class="badge" hidden>Synthetic case</span>
+        </div>
         <dl class="identity">
           <div><dt>Name</dt><dd id="patient-name"></dd></div>
-          <div><dt>Gender</dt><dd id="gender"></dd></div>
+          <div><dt>Administrative sex</dt><dd id="gender"></dd></div>
           <div><dt>Birth date</dt><dd id="birth-date"></dd></div>
           <div><dt>Age</dt><dd id="age"></dd></div>
         </dl>
       </section>
 
-      <section class="card" aria-labelledby="allergies-heading">
-        <h2 id="allergies-heading">Allergies</h2>
-        <p id="allergies-status" role="status">Loading allergies…</p>
-        <p id="allergies-error" class="error" role="alert"></p>
-        <ul id="allergies" hidden></ul>
-      </section>
-
-      <section class="card" aria-labelledby="medications-heading">
-        <h2 id="medications-heading">Medications</h2>
-        <p id="medications-status" role="status">Loading medications…</p>
-        <p id="medications-error" class="error" role="alert"></p>
-        <ul id="medications" hidden></ul>
-      </section>
-
-      <section class="card" aria-labelledby="results-heading">
-        <h2 id="results-heading">Recent results</h2>
-        <p id="results-status" role="status">Loading recent results…</p>
-        <p id="results-error" class="error" role="alert"></p>
-        <dl id="results" hidden>
-          <div class="result"><dt>Height</dt><dd><span id="height"></span><span class="date" id="height-date"></span></dd></div>
-          <div class="result"><dt>Blood pressure</dt><dd><span id="pressure"></span><span class="date" id="pressure-date"></span></dd></div>
-          <div class="result"><dt>HDL</dt><dd><span id="hdl"></span><span class="date" id="hdl-date"></span></dd></div>
-          <div class="result"><dt>LDL</dt><dd><span id="ldl"></span><span class="date" id="ldl-date"></span></dd></div>
-        </dl>
-      </section>
-
-      <section class="card" id="share-section" aria-labelledby="share-heading" hidden>
-        <h2 id="share-heading">SMART Health Link</h2>
-        <p>Create a shareable link for this sandbox patient’s details and the available allergies, medications, and matching observations. The encrypted record is stored on the public SMART Health Link demo server. Anyone with the link or QR code can open it.</p>
-        <button id="share" type="button">Create health link</button>
-        <p id="share-status" role="status"></p>
-        <p id="share-error" class="error" role="alert"></p>
-        <div id="share-output" hidden>
-          <label for="share-link">Link to copy</label>
-          <input id="share-link" type="url" readonly>
-          <div id="qr" role="img" aria-label="QR code for the SMART Health Link"></div>
+      <section id="case-review" aria-label="Genomic case review">
+        <p id="case-status" role="status"></p>
+        <div class="case-grid">
+          <section class="card" aria-labelledby="test-heading">
+            <h2 id="test-heading">Genetic test</h2>
+            <div id="genetic-test"></div>
+            <details id="report-details" hidden>
+              <summary>View Full Genomic Report</summary>
+              <p id="report-text"></p>
+              <a id="report-link" hidden>Open source report</a>
+            </details>
+          </section>
+          <section class="card finding" aria-labelledby="finding-heading">
+            <h2 id="finding-heading">Genomic finding</h2>
+            <div id="genomic-finding"></div>
+          </section>
+          <section class="card" id="phenotype-profile" aria-labelledby="phenotype-heading">
+            <h2 id="phenotype-heading">Phenotype profile</h2>
+            <div id="phenotypes"></div>
+            <details id="phenotype-details" hidden>
+              <summary>View Phenotype Details</summary>
+              <ul id="phenotype-detail-list"></ul>
+            </details>
+          </section>
+          <section class="card" aria-labelledby="context-heading">
+            <h2 id="context-heading">Disease &amp; clinical context</h2>
+            <div id="clinical-context"></div>
+            <a id="omim-link" hidden></a>
+          </section>
+          <section class="card evidence" aria-labelledby="evidence-heading">
+            <h2 id="evidence-heading">ClinGen evidence</h2>
+            <div id="clingen-evidence"></div>
+            <a id="clingen-link" hidden>View ClinGen Evidence</a>
+            <div id="clingen-import" hidden>
+              <label for="clingen-file">Load a ClinGen gene–disease validity CSV</label>
+              <input id="clingen-file" type="file" accept=".csv,text/csv">
+              <p id="clingen-import-status" role="status"></p>
+            </div>
+          </section>
         </div>
       </section>
 
-      <footer><a href="./" id="sign-out">Sign out</a></footer>
+      <div id="patient-care">
+        <h2 class="group-heading">Patient record &amp; sharing</h2>
+        <section class="card" aria-labelledby="allergies-heading">
+          <h2 id="allergies-heading">Allergies</h2>
+          <p id="allergies-status" role="status">Loading allergies…</p>
+          <p id="allergies-error" class="error" role="alert"></p>
+          <ul id="allergies" hidden></ul>
+        </section>
+
+        <section class="card" aria-labelledby="medications-heading">
+          <h2 id="medications-heading">Medications</h2>
+          <p id="medications-status" role="status">Loading medications…</p>
+          <p id="medications-error" class="error" role="alert"></p>
+          <ul id="medications" hidden></ul>
+        </section>
+
+        <section class="card" aria-labelledby="results-heading">
+          <h2 id="results-heading">Recent results</h2>
+          <p id="results-status" role="status">Loading recent results…</p>
+          <p id="results-error" class="error" role="alert"></p>
+          <dl id="results" hidden>
+            <div class="result"><dt>Height</dt><dd><span id="height"></span><span class="date" id="height-date"></span></dd></div>
+            <div class="result"><dt>Blood pressure</dt><dd><span id="pressure"></span><span class="date" id="pressure-date"></span></dd></div>
+            <div class="result"><dt>HDL</dt><dd><span id="hdl"></span><span class="date" id="hdl-date"></span></dd></div>
+            <div class="result"><dt>LDL</dt><dd><span id="ldl"></span><span class="date" id="ldl-date"></span></dd></div>
+          </dl>
+        </section>
+
+        <section class="card" aria-labelledby="immunizations-heading">
+          <h2 id="immunizations-heading">Immunizations</h2>
+          <p id="immunizations-status" role="status">Loading immunizations…</p>
+          <p id="immunizations-error" class="error" role="alert"></p>
+          <ul id="immunizations" hidden></ul>
+        </section>
+
+        <section class="card" id="share-section" aria-labelledby="share-heading" hidden>
+          <h2 id="share-heading">SMART Health Link</h2>
+          <p>Create a shareable link for this sandbox patient’s details and the available allergies, medications, and matching observations. The encrypted record is stored on the public SMART Health Link demo server. Anyone with the link or QR code can open it.</p>
+          <button id="share" type="button">Create health link</button>
+          <p id="share-status" role="status"></p>
+          <p id="share-error" class="error" role="alert"></p>
+          <div id="share-output" hidden>
+            <label for="share-link">Link to copy</label>
+            <input id="share-link" type="url" readonly>
+            <div id="qr" role="img" aria-label="QR code for the SMART Health Link"></div>
+          </div>
+        </section>
+
+      </div>
+      <footer>
+        <a href="./" id="sign-out">Sign out</a>
+        <a href="./" id="exit-demo" hidden>Exit synthetic case</a>
+      </footer>
     </div>
   </main>
   <script>
@@ -120,12 +155,30 @@
     const cameBackFromAuth = ["code", "error", "state"].some(key => params.has(key));
     const pageStatus = document.getElementById("page-status");
 
-    FHIR.oauth2.ready().then(loadRecord, function () {
+    function showSignedOut() {
       // A missing session shows the sign-in links. A failed callback also shows an error.
       pageStatus.textContent = "";
       document.getElementById("signed-out").hidden = false;
       if (cameBackFromAuth) {
         document.getElementById("page-error").textContent = "Sign-in could not be completed. Please try again.";
+      }
+    }
+
+    document.addEventListener("DOMContentLoaded", () => {
+      if (params.get("demo") === "1" && !cameBackFromAuth) {
+        showIdentity(GenomeWatch.demo.patient);
+        pageStatus.textContent = "";
+        document.getElementById("case-mode").hidden = false;
+        document.getElementById("patient-care").hidden = true;
+        document.getElementById("sign-out").hidden = true;
+        document.getElementById("exit-demo").hidden = false;
+        document.getElementById("record").hidden = false;
+        GenomeWatch.render(GenomeWatch.demo);
+      } else if (typeof FHIR === "undefined") {
+        showSignedOut();
+        document.getElementById("page-error").textContent = "The SMART sign-in library is unavailable. Try reloading the page.";
+      } else {
+        FHIR.oauth2.ready().then(loadRecord, showSignedOut);
       }
     });
 
@@ -151,6 +204,12 @@
       }
       pageStatus.textContent = "";
       document.getElementById("record").hidden = false;
+
+      GenomeWatch.load(client);
+      loadSection(client, "immunizations", "Immunizations", null, "Immunization", null, resources =>
+        showList("immunizations", resources, resource =>
+          [conceptName(resource.vaccineCode) || "Vaccine name not recorded",
+            resource.occurrenceDateTime?.split("T")[0] || resource.occurrenceString].filter(Boolean).join(" · ")));
 
       const sections = await Promise.all([
         loadSection(client, "allergies", "Allergies", "48765-2", "AllergyIntolerance", null, resources =>
@@ -421,7 +480,7 @@
               type: { coding: [{ system: loinc, code: "60591-5" }] },
               subject,
               date: timestamp,
-              author: [{ display: "SMART Patient App" }],
+              author: [{ display: "GenomeWatch" }],
               title: "Patient record",
               section: compositionSections
             }

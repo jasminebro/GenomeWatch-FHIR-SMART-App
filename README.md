@@ -1,31 +1,47 @@
-# SMART Patient App
+# GenomeWatch
 
-A patient-facing SMART on FHIR app for GitHub Pages. The patient signs in against the SMART Health IT R4 sandbox. The app builds an International Patient Summary from that record and can create a SMART Health Link for it.
+GenomeWatch is a SMART on FHIR **Genomic & Phenotypic Case Dashboard** for genetics professionals. It brings a patient’s primary genomic finding, standardized phenotype and disease context, and ClinGen gene–disease evidence into one review screen.
 
-## Files
+## Run locally
 
-| File | Purpose |
+From the repository root, run:
+
+```sh
+python3 -m http.server 3000 --bind 127.0.0.1
+```
+
+Open the local site on port 3000. Choose **View synthetic case** to review the fictional Jordan Williams case without signing in, or **Sign in** to connect to the SMART Health IT R4 sandbox. The separate **Choose a sandbox patient** action opens the sandbox patient picker. Use synthetic patient data for teaching and sharing.
+
+## Dashboard data
+
+| Section | Source and fields |
 | --- | --- |
-| `index.html` | App home and OAuth redirect target. Shows an International Patient Summary and can create a SMART Health Link. |
-| `launch.html` | Patient standalone launch. Calls `FHIR.oauth2.authorize()`. |
-| `health.html` | Static hosting smoke check. |
-| `.nojekyll` | Serves the files as-is on GitHub Pages. |
-| `README.md` | Publishing instructions and how to sign in. |
+| Patient | FHIR Patient name, date of birth, age, and administrative sex |
+| Genetic test | DiagnosticReport test, report date, status, conclusion, and source when available |
+| Genomic finding | Variant and linked interpretation Observations with HGNC gene, transcript, HGVS coding and protein changes, zygosity, classification, and interpretation date |
+| Phenotype profile | HPO-coded Observations with presence and onset where recorded |
+| Disease & clinical context | MONDO-coded disease, recorded Conditions, FamilyMemberHistory, and an OMIM link when coded |
+| ClinGen evidence | HGNC and MONDO pair, validity classification, expert panel, evaluation date, and source |
+| Patient record & sharing | Allergies, medications, immunizations, height, blood pressure, HDL, LDL, and SMART Health Link |
+
+For a SMART session, GenomeWatch reads patient-scoped FHIR R4 resources. Genomic results depend on the server’s profiles, data, and granted scopes. Report-linked variants take precedence over standalone variant Observations. Unsupported or missing data is surfaced in the dashboard. The synthetic case is separate from the signed-in record and uses illustrative ClinGen metadata.
+
+For a live case with HGNC and MONDO identifiers, **View ClinGen Evidence** opens ClinGen. To populate the evidence card, download the [ClinGen gene–disease validity CSV](https://search.clinicalgenome.org/kb/downloads) and load it in the card. The file is read locally in the browser and matched by both identifiers.
+
+The existing **Create health link** action encrypts the patient summary in the browser and uploads the encrypted document to the public [SMART Health Link demo API](https://api.vaxx.link). The resulting link and QR code share patient details, allergies, medications, and the supported height, blood pressure, HDL, and LDL observations. Use sandbox records with this public demo service.
 
 ## Publish and verify
 
-1. Put these files, including `.nojekyll`, at the root of a GitHub project repository and push them to `main`.
-2. In **Settings → Pages → Build and deployment**, select **Deploy from a branch**, then **main** and **/(root)**. Save.
-3. After deployment, open `launch.html` and sign in as a patient. The app opens `index.html` and shows the summary sections. **Create health link** encrypts the summary, hosts it on the public [SHL demo API](https://api.vaxx.link), and shows a QR code you can scan right away.
+In GitHub **Settings → Pages → Build and deployment**, select **Deploy from a branch**, then **main** and **/(root)**. GitHub Pages serves the static files directly.
 
-| Page | Default GitHub Pages URL |
+| Route | Purpose |
 | --- | --- |
-| App, after sign-in | `https://<owner>.github.io/<repo>/` |
-| Health check | `https://<owner>.github.io/<repo>/health.html` |
-| Patient sign-in | `https://<owner>.github.io/<repo>/launch.html` |
+| `/` | GenomeWatch dashboard and SMART callback |
+| `/?demo=1` | Synthetic case dashboard |
+| `/launch.html` | Standalone SMART patient sign-in |
+| `/launch/launch.html` | Sandbox patient picker |
+| `/health.html` | Static hosting smoke check |
 
-These URLs assume a project site with the default domain. A repository named `<owner>.github.io` publishes at `https://<owner>.github.io/`, with the file paths directly under that root. [GitHub Pages setup](https://docs.github.com/en/pages/getting-started-with-github-pages/configuring-a-publishing-source-for-your-github-pages-site)
+For GitHub project sites, append each route to the project’s base URL. After deploying, open the synthetic case, then confirm sandbox sign-in and test creating and opening a SMART Health Link with a sandbox patient.
 
-## Patient sign-in
-
-`launch.html` starts a standalone launch at the [SMART Health IT R4 sandbox](https://launch.smarthealthit.org/). The scope includes `patient/Patient.read` plus the summary resources (AllergyIntolerance, Condition, MedicationRequest, Immunization, Observation). The sandbox does not implement `Patient/$summary`, so `index.html` assembles the [International Patient Summary](https://hl7.org/fhir/uv/ips/) in the browser. **Create health link** encrypts that document and hosts it on the public [SHL demo API](https://api.vaxx.link), then builds a [SMART Health Link](https://hl7.org/fhir/uv/smart-health-cards-and-links/links-specification.html) you can scan in the [viewer](https://viewer.tcpdev.org/). [HL7 SMART App Launch](https://hl7.org/fhir/smart-app-launch/app-launch.html)
+See [To Do](TODO.md) for follow-up work.
