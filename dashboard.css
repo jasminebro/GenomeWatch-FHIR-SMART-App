@@ -66,3 +66,13 @@ nav { align-items: center; }
 .clinical-panel details { padding: .75rem 0; border-top: 1px solid #d2dfe4; }
 .clinical-panel summary { cursor: pointer; color: var(--teal); font-weight: 650; }
 .clinical-panel details p { margin: .5rem 0; }
+
+.risk-note {
+  background: #edf6f4;
+  border-left: 4px solid var(--teal);
+  padding: .75rem 1rem;
+  margin-bottom: 1rem;
+}
+.risk-grid { margin-top: 1rem; }
+.risk-grid .card { margin: 0; }
+.risk-label { color: var(--teal); }

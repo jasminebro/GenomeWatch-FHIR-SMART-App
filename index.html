@@ -8,6 +8,7 @@
   <script src="https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js"></script>
   <link rel="stylesheet" href="./dashboard.css">
   <script src="./genomewatch.js" defer></script>
+  <script src="./clinical-ml.js" defer></script>
 </head>
 <body>
   <header class="masthead">
@@ -108,6 +109,51 @@
         <p>Review reported risks with a clinician or pharmacist before changing medications.</p>
       </section>
 
+      <section class="card clinical-panel" aria-labelledby="clinical-ml-heading">
+        <h2 id="clinical-ml-heading">Clinical ML · One-year risk</h2>
+        <div id="clinical-ml-live">
+          <p><a href="./?demo=1#clinical-ml-heading">Explore a synthetic heart disease and type 2 diabetes risk assessment</a></p>
+          <p>The demonstration uses fictional case data. Patient-specific predictions require a clinically validated model.</p>
+        </div>
+        <div id="clinical-ml-demo" hidden>
+          <p class="risk-note"><strong>Synthetic educational assessment.</strong> This assessment is intended to help you act early and reduce the risk of disease developing soon. Following these steps cannot guarantee that disease will be prevented within one year or at any time. The displayed categories come from simulated data and cannot tell you your personal chance of developing disease.</p>
+          <h3>Example results</h3>
+          <dl id="clinical-ml-inputs" class="case-fields"></dl>
+
+          <div class="case-grid risk-grid">
+            <section class="card" aria-labelledby="heart-risk-heading">
+              <h3 id="heart-risk-heading">Heart disease</h3>
+              <p class="risk-label">Simulated one-year risk: <strong id="heart-risk"></strong></p>
+              <p>LDL of 207 mg/dL is very high. HDL of 61 mg/dL does not cancel out the risk associated with high LDL.</p>
+              <ul>
+                <li><strong>Arrange a visit soon.</strong> Review the lipid results and blood pressure. Ask about repeat testing, possible inherited high cholesterol, and whether cholesterol-lowering treatment is appropriate.</li>
+                <li><strong>Over the next year.</strong> Choose foods high in soluble fiber and replace saturated fats with unsaturated fats. Build toward regular activity at a pace that’s safe for you. Agree on when to recheck your cholesterol and blood pressure.</li>
+              </ul>
+            </section>
+            <section class="card" aria-labelledby="diabetes-risk-heading">
+              <h3 id="diabetes-risk-heading">Type 2 diabetes</h3>
+              <p class="risk-label">Simulated one-year risk: <strong id="diabetes-risk"></strong></p>
+              <p>An A1c of 6.1% is in the prediabetes range.</p>
+              <ul>
+                <li><strong>At your next visit.</strong> Ask about confirming the A1c result and joining a diabetes prevention program. Agree on when to recheck your A1c within the next year.</li>
+                <li><strong>Over the next year.</strong> If appropriate, build toward 150 minutes of moderate activity per week. If you have overweight, ask whether a 5% to 7% weight loss goal is right for you.</li>
+              </ul>
+            </section>
+          </div>
+          <p><strong>Calcium follow-up.</strong> Review the calcium result of 10.4 mg/dL with your clinician using the lab’s reference range. Ask whether a repeat result or albumin measurement would help interpret it. Calcium is separate from the two model predictions.</p>
+          <details>
+            <summary>How the model works</summary>
+            <p>GenomeWatch fits two logistic regression models to a reproducible synthetic cohort with simulated 12-month outcomes. Logistic regression was chosen because each outcome is binary and the model shows how each input contributes to its score. It adds weighted input values and uses a sigmoid to turn the sum into a score between 0 and 1.</p>
+            <p>The heart disease model uses age, LDL, HDL, systolic blood pressure and smoking. The diabetes model uses age, A1c and BMI. Total cholesterol is shown for context alongside LDL and HDL. Calcium is shown for follow-up. Neither total cholesterol nor calcium is used by the models.</p>
+            <p>Scores below 0.05 show as lower, scores from 0.05 to below 0.15 as moderate, and scores of 0.15 or more as elevated. These cutoffs and the simulated outcomes are teaching choices. The models have no clinical validation or calibration.</p>
+            <nav aria-label="Risk education sources">
+              <a href="https://www.cdc.gov/diabetes-prevention/programs/index.html">CDC diabetes prevention</a>
+              <a href="https://www.cdc.gov/heart-disease/prevention/index.html">CDC heart disease prevention</a>
+            </nav>
+          </details>
+        </div>
+      </section>
+
       <div id="patient-care">
         <h2 class="group-heading">Patient record &amp; sharing</h2>
         <section class="card" aria-labelledby="allergies-heading">
@@ -196,6 +242,10 @@
         document.getElementById("exit-demo").hidden = false;
         document.getElementById("record").hidden = false;
         GenomeWatch.render(GenomeWatch.demo);
+        ClinicalML.renderDemo();
+        if (location.hash === "#clinical-ml-heading") {
+          document.getElementById("clinical-ml-heading").scrollIntoView();
+        }
       } else if (typeof FHIR === "undefined") {
         showSignedOut();
         document.getElementById("page-error").textContent = "The SMART sign-in library is unavailable. Try reloading the page.";
