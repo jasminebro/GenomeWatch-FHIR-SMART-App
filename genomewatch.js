@@ -66,25 +66,31 @@ const GenomeWatch = (() => {
     }
   }
 
-  function findResult({ reports, observations }) {
-    const reportOrder = [...reports].sort((a, b) =>
-      (b.issued || b.effectiveDateTime || "").localeCompare(a.issued || a.effectiveDateTime || ""));
+  function reportResults(report, observations, includeDerived = true) {
     const observationsById = new Map(observations.map(item => [item.id, item]));
+    const contained = new Map(report.contained?.filter(item => item.resourceType === "Observation")
+      .map(item => ["#" + item.id, item]));
+    const results = new Set();
+    function addResult(reference) {
+      const resource = contained.get(reference.reference) || observationsById.get(referenceId(reference));
+      if (!resource || results.has(resource)) return;
+      results.add(resource);
+      resource.hasMember?.forEach(addResult);
+      if (includeDerived) resource.derivedFrom?.forEach(addResult);
+    }
+    report.result?.forEach(addResult);
+    return [...results];
+  }
+
+  function newestReports(reports) {
+    return [...reports].sort((a, b) =>
+      (b.issued || b.effectiveDateTime || "").localeCompare(a.issued || a.effectiveDateTime || ""));
+  }
+
+  function findResult({ reports, observations }) {
+    const reportOrder = newestReports(reports);
     for (const report of reportOrder) {
-      const results = [];
-      const visited = new Set();
-      function addResult(reference) {
-        const resource = reference.reference?.startsWith("#")
-          ? report.contained?.find(item => item.resourceType === "Observation" && "#" + item.id === reference.reference)
-          : observationsById.get(referenceId(reference));
-        if (!resource || visited.has(resource)) return;
-        visited.add(resource);
-        results.push(resource);
-        resource.hasMember?.forEach(addResult);
-      }
-      report.result?.forEach(addResult);
-      report.contained?.filter(item => item.resourceType === "Observation").forEach(item =>
-        addResult({ reference: "#" + item.id }));
+      const results = reportResults(report, observations, false);
       const variant = results.find(item => fromCode(item, "69548-6") && observationValue(item) !== "Absent");
       if (variant) return { report, variant, related: [...new Set([...results, ...observations])] };
     }
@@ -121,7 +127,7 @@ const GenomeWatch = (() => {
     const gene = component(variant, "48018-6");
     const hgvs = observationValue(component(variant, "48004-6"));
     const transcript = observationValue(component(variant, "51958-7")) || hgvs?.match(/^([^:]+):c\./)?.[1];
-    const significance = component(implication, "53037-8") || component(variant, "53037-8");
+    const significance = component(implication, "53037-8") || component(variant, "53037-8") || implication;
     fields("genomic-finding", [
       ["Gene", concept(gene?.valueCodeableConcept) || gene?.valueString],
       ["Transcript", transcript],
@@ -283,6 +289,150 @@ const GenomeWatch = (() => {
     };
   }
 
+  function listOrMessage(id, values, empty) {
+    if (!values.length) {
+      message(id, empty);
+      return;
+    }
+    const list = document.createElement("ul");
+    items(list, values);
+    byId(id).replaceChildren(list);
+  }
+
+  function validResult(resource) {
+    return !["entered-in-error", "cancelled"].includes(resource.status);
+  }
+
+  function geneAndFinding(observation) {
+    return [observationValue(component(observation, "48018-6")),
+      observationValue(component(observation, "48004-6")) || observationValue(observation)].filter(Boolean).join(" · ");
+  }
+
+  function renderCancerReports(reports, observations, unavailable) {
+    const cancerReports = newestReports(reports).filter(report => validResult(report) &&
+      [report.code?.text, ...(report.code?.coding || []).map(item => item.display)].some(label =>
+        /hereditary.*(?:cancer|tumou?r)|(?:cancer|oncology).*(?:germline|predisposition)|germline.*(?:cancer|oncology)|lynch syndrome|brca[12]?.*(?:test|panel|analysis)/i.test(label || "")));
+    const container = byId("cancer-results");
+    if (!cancerReports.length) {
+      message("cancer-results", unavailable.includes("DiagnosticReport")
+        ? "Hereditary cancer reports could not be retrieved." : "No hereditary cancer test reports were identified.");
+      return;
+    }
+
+    container.replaceChildren(...cancerReports.map(report => {
+      const details = document.createElement("details");
+      const summary = document.createElement("summary");
+      summary.textContent = [concept(report.code), date(report.issued || report.effectiveDateTime), report.status]
+        .filter(Boolean).join(" · ");
+      details.append(summary);
+      const conclusion = document.createElement("p");
+      conclusion.textContent = report.conclusion || report.conclusionCode?.map(concept).filter(Boolean).join("; ")
+        || "No overall conclusion was recorded.";
+      details.append(conclusion);
+      const results = reportResults(report, observations).filter(validResult);
+      const variants = results.filter(item => fromCode(item, "69548-6"));
+      const list = document.createElement("ul");
+      items(list, variants.map(variant => {
+        const implication = variant.id && results.find(item =>
+          (fromCode(item, "53037-8") || component(item, "53037-8")) &&
+          item.derivedFrom?.some(reference => referenceId(reference) === variant.id ||
+            reference.reference === "#" + variant.id));
+        const classification = observationValue(component(implication, "53037-8")) ||
+          observationValue(implication) || observationValue(component(variant, "53037-8")) ||
+          concept(variant.interpretation?.[0]);
+        return [geneAndFinding(variant), observationValue(component(variant, "48005-3")),
+          observationValue(component(variant, "53034-5")), classification].filter(Boolean).join(" · ") ||
+          "Variant details not provided";
+      }));
+      if (variants.length) {
+        details.append(list);
+      } else {
+        const note = document.createElement("p");
+        note.textContent = unavailable.includes("Observation") || report.result?.length
+          ? "No linked variant details are available."
+          : "The report contains no linked variant results.";
+        details.append(note);
+      }
+      const attachment = report.presentedForm?.find(item => /^https:\/\//i.test(item.url || ""));
+      if (attachment) {
+        const source = document.createElement("a");
+        source.href = attachment.url;
+        source.textContent = "Open source lab report";
+        details.append(source);
+      }
+      return details;
+    }));
+    container.firstElementChild.open = true;
+  }
+
+  function renderDrugEffects(reports, observations, unavailable) {
+    const groups = [
+      { results: observations },
+      ...reports.filter(validResult).map(report => ({ report, results: reportResults(report, observations) }))
+    ];
+    const effects = new Map();
+    for (const { report, results } of groups) {
+      for (const effect of results.filter(validResult)) {
+        const therapeuticCode = concept => concept?.coding?.some(code => code.code === "therapeutic-implication");
+        const interpretations = (effect.component || []).filter(item => therapeuticCode(item.code));
+        if (!interpretations.length && !therapeuticCode(effect.code) &&
+          !effect.meta?.profile?.some(profile => /\/therapeutic-implication(?:\||$)/.test(profile))) continue;
+        const drugNames = (effect.component || []).filter(item => fromCode(item, "51963-7"))
+          .map(observationValue).filter(Boolean);
+        const description = [...interpretations.map(observationValue), observationValue(effect),
+          ...(effect.note || []).map(note => note.text)].filter(Boolean).join(" · ");
+        if (!drugNames.length || !description) continue;
+        const findings = (effect.derivedFrom || []).flatMap(reference => {
+          const local = reference.reference?.match(/^#(.+)$/)?.[1];
+          const remote = referenceId(reference);
+          const finding = local
+            ? report?.contained?.find(item => item.resourceType === "Observation" && item.id === local)
+            : remote && observations.find(item => item.id === remote);
+          return finding && validResult(finding) ? [geneAndFinding(finding)] : [];
+        }).filter(Boolean);
+        const entry = [drugNames.join(", "), description, ...findings,
+          date(effect.effectiveDateTime || effect.issued), effect.status].filter(Boolean).join(" — ");
+        effects.set(effect, entry);
+      }
+    }
+    listOrMessage("pgx-effects", [...new Set(effects.values())], unavailable.includes("Observation")
+      ? "Pharmacogenomic observations could not be retrieved."
+      : "No gene–drug effects were reported in the available results.");
+  }
+
+  async function loadMedicationStatements(client) {
+    if (!client.patient.id) return undefined;
+    try {
+      const query = new URLSearchParams({ patient: client.patient.id });
+      const resources = await client.request("MedicationStatement?" + query, { flat: true, pageLimit: 0 });
+      return resources.filter(resource => resource.resourceType === "MedicationStatement");
+    } catch {
+      return undefined;
+    }
+  }
+
+  function renderMedicationContext(requests, allergies, statements) {
+    const current = (statements || []).filter(item => item.status === "active");
+    const orders = (requests || []).filter(item => item.status === "active" && item.intent === "order");
+    const reported = new Set(current.map(medicationName));
+    const medications = [
+      ...[...reported].map(name => name + " · Reported in use"),
+      ...orders.map(medicationName).filter(name => !reported.has(name)).map(name => name + " · Active order")
+    ];
+    if (!statements) medications.push("Reported medication use was unavailable.");
+    if (!requests) medications.push("Medication orders were unavailable.");
+    listOrMessage("pgx-medications", [...new Set(medications)], "No current medication records found.");
+
+    const medicationAllergies = (allergies || []).filter(item => item.category?.includes("medication") &&
+      !item.verificationStatus?.coding?.some(code => ["refuted", "entered-in-error"].includes(code.code)) &&
+      !item.clinicalStatus?.coding?.some(code => ["inactive", "resolved"].includes(code.code)));
+    listOrMessage("pgx-allergies", medicationAllergies.map(item => {
+      const reactions = (item.reaction || []).flatMap(reaction => (reaction.manifestation || []).map(concept));
+      return [allergyName(item), item.type === "intolerance" ? "Intolerance" : undefined,
+        ...new Set(reactions.filter(Boolean))].filter(Boolean).join(" · ");
+    }), allergies ? "No active medication allergies or intolerances recorded." : "Allergy records were unavailable.");
+  }
+
   function render(data) {
     const { report, variant, related } = findResult(data);
     const implication = variant?.id && related.find(item =>
@@ -294,6 +444,9 @@ const GenomeWatch = (() => {
     renderPhenotypes(data.observations);
     const disease = renderContext(data.conditions, data.histories, implication, data.relatedOmim);
     renderEvidence(gene, disease, data.evidence);
+    renderCancerReports(data.reports, data.observations, data.unavailable || []);
+    renderDrugEffects(data.reports, data.observations, data.unavailable || []);
+    if (data === demo) renderMedicationContext([], demo.allergies, demo.medications);
   }
 
   async function load(client) {
@@ -313,7 +466,7 @@ const GenomeWatch = (() => {
       result.status === "fulfilled" ? result.value : []);
     const unavailable = types.filter((_, index) => responses[index].status === "rejected");
     try {
-      render({ reports, observations, conditions, histories, server: client.state?.serverUrl });
+      render({ reports, observations, conditions, histories, unavailable, server: client.state?.serverUrl });
       status.textContent = unavailable.length
         ? "Could not retrieve: " + unavailable.join(", ") + ". Available case data is shown below."
         : "";
@@ -335,6 +488,17 @@ const GenomeWatch = (() => {
       birthDate: "1982-03-18",
       gender: "female"
     },
+    medications: [{
+      resourceType: "MedicationStatement",
+      status: "active",
+      medicationCodeableConcept: { text: "Lisinopril" }
+    }],
+    allergies: [{
+      resourceType: "AllergyIntolerance",
+      category: ["medication"],
+      code: { text: "Amoxicillin" },
+      reaction: [{ manifestation: [{ text: "Hives" }] }]
+    }],
     reports: [{
       resourceType: "DiagnosticReport",
       code: { text: "Hereditary Cancer Panel" },
@@ -342,8 +506,29 @@ const GenomeWatch = (() => {
       status: "final",
       conclusion: "This fictional report records a heterozygous PTEN finding classified as pathogenic.",
       result: [{ reference: "Observation/demo-variant" }]
+    }, {
+      resourceType: "DiagnosticReport",
+      code: { text: "Pharmacogenomic Panel" },
+      issued: "2026-10-10T12:00:00Z",
+      status: "final",
+      result: [{ reference: "Observation/demo-drug-effect" }]
     }],
     observations: [{
+      resourceType: "Observation",
+      id: "demo-drug-effect",
+      status: "final",
+      code: code("http://hl7.org/fhir/uv/genomics-reporting/CodeSystem/tbd-codes-cs", "therapeutic-implication"),
+      derivedFrom: [{ reference: "Observation/demo-dpyd" }],
+      component: [{ code: observationCode("51963-7"), valueCodeableConcept: { text: "Capecitabine" } }],
+      note: [{ text: "Illustrative lab interpretation: reduced DPD activity is associated with increased risk of severe fluoropyrimidine toxicity." }]
+    }, {
+      resourceType: "Observation",
+      id: "demo-dpyd",
+      status: "final",
+      code: observationCode("84413-4"),
+      valueString: "*1 / *2A",
+      component: [componentValue("48018-6", "DPYD")]
+    }, {
       resourceType: "Observation",
       id: "demo-variant",
       code: observationCode("69548-6"),
@@ -392,5 +577,5 @@ const GenomeWatch = (() => {
     }
   };
 
-  return { demo, load, render };
+  return { demo, load, render, loadMedicationStatements, renderMedicationContext };
 })();

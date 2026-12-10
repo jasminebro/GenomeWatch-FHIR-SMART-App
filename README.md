@@ -22,9 +22,15 @@ Open the local site on port 3000. Choose **View synthetic case** to review the f
 | Phenotype profile | HPO-coded Observations with presence and onset where recorded |
 | Disease & clinical context | MONDO-coded disease, recorded Conditions, FamilyMemberHistory, and an OMIM link when coded |
 | ClinGen evidence | HGNC and MONDO pair, validity classification, expert panel, evaluation date, and source |
+| Hereditary cancer test results | Recognized hereditary cancer DiagnosticReports with status, date, lab conclusion, linked variants, and report attachments |
+| Pharmacogenomics | Active MedicationStatements and medication orders, medication-category allergies, and reported Therapeutic Implication Observations |
 | Patient record & sharing | Allergies, medications, immunizations, height, blood pressure, HDL, LDL, and SMART Health Link |
 
 For a SMART session, GenomeWatch reads patient-scoped FHIR R4 resources. Genomic results depend on the server’s profiles, data, and granted scopes. Report-linked variants take precedence over standalone variant Observations. Unsupported or missing data is surfaced in the dashboard. The synthetic case is separate from the signed-in record and uses illustrative ClinGen metadata.
+
+Hereditary cancer reports are recognized from the report name or coding display. The dashboard displays the lab’s conclusion and reported classifications, including uncertain findings when recorded. Missing reports or variant details do not establish a negative result.
+
+The pharmacogenomics section shows the laboratory’s reported gene–drug effects when the FHIR result includes an assessed medication and interpretation. Related genomic findings appear when their Observations can be resolved. The dashboard does not calculate medication risk or dosing from a raw variant. The synthetic case demonstrates a fictional medication list, a medication allergy, and a DPYD–capecitabine finding. [HL7 Genomics Reporting](https://hl7.org/fhir/uv/genomics-reporting/)
 
 For a live case with HGNC and MONDO identifiers, **View ClinGen Evidence** opens ClinGen. To populate the evidence card, download the [ClinGen gene–disease validity CSV](https://search.clinicalgenome.org/kb/downloads) and load it in the card. The file is read locally in the browser and matched by both identifiers.
 

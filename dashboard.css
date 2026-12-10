@@ -58,3 +58,11 @@ nav { align-items: center; }
 #share:disabled { cursor: wait; opacity: .7; }
 :focus-visible { outline: 3px solid #087b75; outline-offset: 3px; }
 @media (max-width: 42rem) { .case-grid { grid-template-columns: 1fr; } }
+
+.clinical-panel { margin-top: 1rem; }
+.clinical-panel h3 { font-size: 1rem; margin: 0 0 .5rem; }
+.clinical-panel ul { margin: .5rem 0 1rem; padding-left: 1.25rem; }
+.clinical-panel li + li { margin-top: .35rem; }
+.clinical-panel details { padding: .75rem 0; border-top: 1px solid #d2dfe4; }
+.clinical-panel summary { cursor: pointer; color: var(--teal); font-weight: 650; }
+.clinical-panel details p { margin: .5rem 0; }

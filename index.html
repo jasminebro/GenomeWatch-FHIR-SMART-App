@@ -86,6 +86,28 @@
         </div>
       </section>
 
+      <section class="card clinical-panel" aria-labelledby="cancer-results-heading">
+        <h2 id="cancer-results-heading">Hereditary cancer test results</h2>
+        <div id="cancer-results" aria-live="polite">Loading hereditary cancer reports…</div>
+      </section>
+
+      <section class="card clinical-panel" aria-labelledby="pgx-heading">
+        <h2 id="pgx-heading">Pharmacogenomics</h2>
+        <div class="case-grid">
+          <section>
+            <h3>Current medications</h3>
+            <div id="pgx-medications">Loading medication records…</div>
+          </section>
+          <section>
+            <h3>Medication allergies</h3>
+            <div id="pgx-allergies">Loading allergy records…</div>
+          </section>
+        </div>
+        <h3>Reported gene–drug effects</h3>
+        <div id="pgx-effects" aria-live="polite">Loading pharmacogenomic findings…</div>
+        <p>Review reported risks with a clinician or pharmacist before changing medications.</p>
+      </section>
+
       <div id="patient-care">
         <h2 class="group-heading">Patient record &amp; sharing</h2>
         <section class="card" aria-labelledby="allergies-heading">
@@ -211,6 +233,7 @@
           [conceptName(resource.vaccineCode) || "Vaccine name not recorded",
             resource.occurrenceDateTime?.split("T")[0] || resource.occurrenceString].filter(Boolean).join(" · ")));
 
+      const statements = GenomeWatch.loadMedicationStatements(client);
       const sections = await Promise.all([
         loadSection(client, "allergies", "Allergies", "48765-2", "AllergyIntolerance", null, resources =>
           showList("allergies", resources, allergyName)),
@@ -219,6 +242,9 @@
         loadSection(client, "results", "Recent results", "30954-2", "Observation",
           Object.values(codes).map(code => loinc + "|" + code).join(","), showResults)
       ]);
+      const [allergies, medications] = sections;
+      statements.then(resources =>
+        GenomeWatch.renderMedicationContext(medications?.resources, allergies?.resources, resources));
       document.getElementById("share-section").hidden = false;
       document.getElementById("share").addEventListener("click", () => createHealthLink(patient, sections.filter(Boolean)));
     }
