@@ -26,7 +26,7 @@ python3 -m http.server 3000 --bind 127.0.0.1
 Open [the local synthetic case](http://127.0.0.1:3000/?demo=1). If you already have the checkout, start the server from its root.
 
 1. Review Jordan Williams’s hereditary cancer, pharmacogenomics, and Clinical ML sections.
-2. Select **Share synthetic case (link or QR code)** next to the case label, then select **Create health link**.
+2. Select **Create health link** under **SMART Health Link**, directly below the synthetic patient details. The link and QR code appear after the encrypted summary uploads.
 3. Scan the QR code with another device, or select **Open shared summary** on the same device.
 4. In the viewer, check **Genomic findings and hereditary cancer tests**, **Pharmacogenomics**, and **Simulated Clinical ML assessment**.
 

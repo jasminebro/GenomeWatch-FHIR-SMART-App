@@ -37,7 +37,6 @@
         <div class="section-heading">
           <h2 id="identity-heading">Patient</h2>
           <span id="case-mode" class="badge" hidden>Synthetic case</span>
-          <a id="demo-share-shortcut" href="#share-section" hidden>Share synthetic case (link or QR code)</a>
         </div>
         <dl class="identity">
           <div><dt>Name</dt><dd id="patient-name"></dd></div>
@@ -195,8 +194,8 @@
 
       <section class="card" id="share-section" aria-labelledby="share-heading" tabindex="-1" hidden>
         <h2 id="share-heading">SMART Health Link</h2>
-        <p>Share the available patient summary, including genomic findings, pharmacogenomics, and any ClinGen evidence loaded on the dashboard. The fictional case also includes its simulated Clinical ML assessment.</p>
-        <p>Use fictional or sandbox data only. The encrypted summary is uploaded to the public demo service. Anyone with the link or QR code can open it.</p>
+        <p id="share-description">Share the available patient summary, including genomic findings, pharmacogenomics, and any ClinGen evidence loaded on the dashboard. The fictional case also includes its simulated Clinical ML assessment.</p>
+        <p id="share-privacy">Use fictional or sandbox data only. The encrypted summary is uploaded to the public demo service. Anyone with the link or QR code can open it.</p>
         <button id="share" type="button">Create health link</button>
         <p id="share-status" role="status"></p>
         <p id="share-error" class="error" role="alert"></p>
@@ -488,8 +487,15 @@
     }
 
     function enableSharing(patient, sections, synthetic) {
-      document.getElementById("share-section").hidden = false;
-      document.getElementById("demo-share-shortcut").hidden = !synthetic;
+      const panel = document.getElementById("share-section");
+      if (synthetic) {
+        document.getElementById("case-review").before(panel);
+        document.getElementById("share-description").textContent =
+          "Select Create health link to generate a link and QR code for Jordan Williams’s fictional summary. No sign-in is needed.";
+        document.getElementById("share-privacy").textContent =
+          "The encrypted summary is uploaded to the public demo service. Anyone with the generated link or QR code can open it.";
+      }
+      panel.hidden = false;
       document.getElementById("share").addEventListener("click", () =>
         createHealthLink(patient, sections, synthetic));
     }
