@@ -470,6 +470,7 @@ const GenomeWatch = (() => {
       status.textContent = unavailable.length
         ? "Could not retrieve: " + unavailable.join(", ") + ". Available case data is shown below."
         : "";
+      return { conditions: unavailable.includes("Condition") ? undefined : conditions };
     } catch {
       status.textContent = "The genomic case data could not be displayed.";
     }

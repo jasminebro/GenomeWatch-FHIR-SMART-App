@@ -2,15 +2,41 @@
 
 GenomeWatch is a SMART on FHIR **Genomic & Phenotypic Case Dashboard** for genetics professionals. It brings a patient’s primary genomic finding, standardized phenotype and disease context, and ClinGen gene–disease evidence into one review screen.
 
-## Run locally
+## Highlights
 
-From the repository root, run:
+- Review hereditary cancer reports, genomic variants, phenotypes, and ClinGen evidence in one dashboard.
+- See reported medication use, allergies, and gene–drug effects alongside the patient’s genomic findings.
+- Try a fictional case with simulated one-year heart disease and type 2 diabetes risk.
+- Create a SMART Health Link and scan its QR code to open the encrypted summary in a compatible viewer.
+
+## Launch and test
+
+### Open the synthetic case
+
+If GitHub Pages is enabled, open the [hosted synthetic case](https://jasminebro.github.io/GenomeWatch-FHIR-SMART-App/?demo=1). It requires no sign-in. The hosted site reflects the deployed branch.
+
+To test the exact checkout, use Python 3 and a modern browser with internet access. From a terminal, run:
 
 ```sh
+git clone https://github.com/jasminebro/GenomeWatch-FHIR-SMART-App.git
+cd GenomeWatch-FHIR-SMART-App
 python3 -m http.server 3000 --bind 127.0.0.1
 ```
 
-Open the local site on port 3000. Choose **View synthetic case** to review the fictional Jordan Williams case without signing in, or **Sign in** to connect to the SMART Health IT R4 sandbox. The separate **Choose a sandbox patient** action opens the sandbox patient picker. Use synthetic patient data for teaching and sharing.
+Open [the local synthetic case](http://127.0.0.1:3000/?demo=1). If you already have the checkout, start the server from its root.
+
+1. Review Jordan Williams’s hereditary cancer, pharmacogenomics, and Clinical ML sections.
+2. Scroll to **SMART Health Link** and select **Create health link**.
+3. Scan the QR code with another device, or select **Open shared summary** on the same device.
+4. In the viewer, check **Genomic findings and hereditary cancer tests**, **Pharmacogenomics**, and **Simulated Clinical ML assessment**.
+
+### Test the SMART sign-in route
+
+1. Open the [local dashboard](http://127.0.0.1:3000/) and select **Sign in** or **Choose a sandbox patient**.
+2. Use a SMART Health IT R4 sandbox patient. Review the results returned for that patient. If you load a matching ClinGen CSV, do so before creating the link.
+3. Select **Create health link**, open the viewer, and check that the document reflects the sandbox patient’s available data.
+
+Use fictional or sandbox data only with the public demo hosting service. Anyone with the link or QR code can open the summary. See [How the SMART Health Link works](SMART-HEALTH-LINK.md) for the sequence diagram and demonstration walkthrough.
 
 ## Dashboard data
 
@@ -35,7 +61,7 @@ The pharmacogenomics section shows the laboratory’s reported gene–drug effec
 
 For a live case with HGNC and MONDO identifiers, **View ClinGen Evidence** opens ClinGen. To populate the evidence card, download the [ClinGen gene–disease validity CSV](https://search.clinicalgenome.org/kb/downloads) and load it in the card. The file is read locally in the browser and matched by both identifiers.
 
-The existing **Create health link** action encrypts the patient summary in the browser and uploads the encrypted document to the public [SMART Health Link demo API](https://api.vaxx.link). The resulting link and QR code share patient details, allergies, medications, and the supported height, blood pressure, HDL, and LDL observations. Use sandbox records with this public demo service.
+The shared document includes available allergies, medications, problems, immunizations, and supported recent observations as FHIR entries. Supplemental sections contain the displayed hereditary cancer, genomic, phenotype, family history, pharmacogenomics, and ClinGen information as readable FHIR narrative. The fictional case includes its labeled Clinical ML assessment. Signed-in records never receive synthetic risk results.
 
 ## Clinical ML demonstration
 

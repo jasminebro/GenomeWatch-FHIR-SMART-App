@@ -9,6 +9,7 @@
   <link rel="stylesheet" href="./dashboard.css">
   <script src="./genomewatch.js" defer></script>
   <script src="./clinical-ml.js" defer></script>
+  <script src="./share-summary.js" defer></script>
 </head>
 <body>
   <header class="masthead">
@@ -189,20 +190,23 @@
           <ul id="immunizations" hidden></ul>
         </section>
 
-        <section class="card" id="share-section" aria-labelledby="share-heading" hidden>
-          <h2 id="share-heading">SMART Health Link</h2>
-          <p>Create a shareable link for this sandbox patient’s details and the available allergies, medications, and matching observations. The encrypted record is stored on the public SMART Health Link demo server. Anyone with the link or QR code can open it.</p>
-          <button id="share" type="button">Create health link</button>
-          <p id="share-status" role="status"></p>
-          <p id="share-error" class="error" role="alert"></p>
-          <div id="share-output" hidden>
-            <label for="share-link">Link to copy</label>
-            <input id="share-link" type="url" readonly>
-            <div id="qr" role="img" aria-label="QR code for the SMART Health Link"></div>
-          </div>
-        </section>
-
       </div>
+
+      <section class="card" id="share-section" aria-labelledby="share-heading" hidden>
+        <h2 id="share-heading">SMART Health Link</h2>
+        <p>Share the available patient summary, including genomic findings, pharmacogenomics, and any ClinGen evidence loaded on the dashboard. The fictional case also includes its simulated Clinical ML assessment.</p>
+        <p>Use fictional or sandbox data only. The encrypted summary is uploaded to the public demo service. Anyone with the link or QR code can open it.</p>
+        <button id="share" type="button">Create health link</button>
+        <p id="share-status" role="status"></p>
+        <p id="share-error" class="error" role="alert"></p>
+        <div id="share-output" hidden>
+          <label for="share-link">Link to copy</label>
+          <input id="share-link" type="url" readonly>
+          <a id="open-share-link" target="_blank" rel="noopener noreferrer">Open shared summary</a>
+          <div id="qr" role="img" aria-label="QR code for the SMART Health Link"></div>
+        </div>
+      </section>
+
       <footer>
         <a href="./" id="sign-out">Sign out</a>
         <a href="./" id="exit-demo" hidden>Exit synthetic case</a>
@@ -243,6 +247,11 @@
         document.getElementById("record").hidden = false;
         GenomeWatch.render(GenomeWatch.demo);
         ClinicalML.renderDemo();
+        enableSharing(GenomeWatch.demo.patient, [
+          { title: "Allergies and intolerances", sectionCode: "48765-2", resources: GenomeWatch.demo.allergies },
+          { title: "Medication summary", sectionCode: "10160-0", resources: GenomeWatch.demo.medications },
+          { title: "Problem list", sectionCode: "11450-4", resources: GenomeWatch.demo.conditions }
+        ], true);
         if (location.hash === "#clinical-ml-heading") {
           document.getElementById("clinical-ml-heading").scrollIntoView();
         }
@@ -277,8 +286,8 @@
       pageStatus.textContent = "";
       document.getElementById("record").hidden = false;
 
-      GenomeWatch.load(client);
-      loadSection(client, "immunizations", "Immunizations", null, "Immunization", null, resources =>
+      const caseData = GenomeWatch.load(client);
+      const immunizations = loadSection(client, "immunizations", "Immunizations", "11369-6", "Immunization", null, resources =>
         showList("immunizations", resources, resource =>
           [conceptName(resource.vaccineCode) || "Vaccine name not recorded",
             resource.occurrenceDateTime?.split("T")[0] || resource.occurrenceString].filter(Boolean).join(" · ")));
@@ -293,10 +302,21 @@
           Object.values(codes).map(code => loinc + "|" + code).join(","), showResults)
       ]);
       const [allergies, medications] = sections;
-      statements.then(resources =>
-        GenomeWatch.renderMedicationContext(medications?.resources, allergies?.resources, resources));
-      document.getElementById("share-section").hidden = false;
-      document.getElementById("share").addEventListener("click", () => createHealthLink(patient, sections.filter(Boolean)));
+      const [genomic, reportedMedications, vaccines] = await Promise.all([caseData, statements, immunizations]);
+      GenomeWatch.renderMedicationContext(medications?.resources, allergies?.resources, reportedMedications);
+      if (!isSharingSandbox(client.state?.serverUrl)) return;
+      const [allergySection, , resultsSection] = sections;
+      enableSharing(patient, [
+        allergySection || { title: "Allergies and intolerances", sectionCode: "48765-2" },
+        {
+          title: "Medication summary", sectionCode: "10160-0",
+          resources: medications || reportedMedications
+            ? [...(medications?.resources || []), ...(reportedMedications || [])] : undefined
+        },
+        { title: "Problem list", sectionCode: "11450-4", resources: genomic?.conditions },
+        resultsSection,
+        vaccines
+      ].filter(Boolean), false);
     }
 
     // Search a section by the authorized patient ID, then show its contents or a section-specific error.
@@ -456,8 +476,24 @@
       return observations;
     }
 
+    function isSharingSandbox(server) {
+      try {
+        const url = new URL(server);
+        return url.protocol === "https:" &&
+          ["launch.smarthealthit.org", "r4.smarthealthit.org"].includes(url.hostname);
+      } catch {
+        return false;
+      }
+    }
+
+    function enableSharing(patient, sections, synthetic) {
+      document.getElementById("share-section").hidden = false;
+      document.getElementById("share").addEventListener("click", () =>
+        createHealthLink(patient, sections, synthetic));
+    }
+
     // Encrypt the loaded record locally, upload the ciphertext, and show the viewer link and QR code.
-    async function createHealthLink(patient, sections) {
+    async function createHealthLink(patient, sections, synthetic) {
       const button = document.getElementById("share");
       const status = document.getElementById("share-status");
       const error = document.getElementById("share-error");
@@ -469,10 +505,12 @@
       error.textContent = "";
 
       try {
+        status.textContent = "Assembling the patient summary…";
+        const documentBytes = new TextEncoder().encode(JSON.stringify(
+          ShareSummary.assemble(patient, sections, synthetic)));
         status.textContent = "Encrypting the record…";
         const { CompactEncrypt } = await import("https://cdn.jsdelivr.net/npm/jose@4.15.5/+esm");
         const key = crypto.getRandomValues(new Uint8Array(32));
-        const documentBytes = new TextEncoder().encode(JSON.stringify(shareDocument(patient, sections)));
         const encrypted = await new CompactEncrypt(documentBytes)
           .setProtectedHeader({ alg: "dir", enc: "A256GCM", cty: "application/fhir+json" })
           .encrypt(key);
@@ -498,10 +536,11 @@
         });
         if (!uploaded.ok) throw new Error("Could not upload the encrypted record");
 
-        const payload = { url: manifest, key: base64url(key), label: "Patient record" };
+        const payload = { url: manifest, key: base64url(key), label: synthetic ? "GenomeWatch synthetic summary" : "GenomeWatch sandbox summary" };
         const viewer = "https://viewer.tcpdev.org/shlink.html#shlink:/"
           + base64url(new TextEncoder().encode(JSON.stringify(payload)));
         document.getElementById("share-link").value = viewer;
+        document.getElementById("open-share-link").href = viewer;
         output.hidden = false;
         if (typeof QRCode === "function") {
           new QRCode(qr, { text: viewer, width: 240, height: 240, correctLevel: QRCode.CorrectLevel.L });
@@ -517,54 +556,6 @@
       } finally {
         button.disabled = false;
       }
-    }
-
-    // Package the loaded sections with local patient references for the encrypted health link.
-    function shareDocument(patient, sections) {
-      const timestamp = new Date().toISOString();
-      const uuid = () => "urn:uuid:" + crypto.randomUUID();
-      const patientUrl = uuid();
-      const subject = { reference: patientUrl };
-      const entries = [];
-      const compositionSections = sections.map(({ title, sectionCode, resources }) => {
-        const section = { title, code: { coding: [{ system: loinc, code: sectionCode }] } };
-        if (resources.length) {
-          section.entry = resources.map(resource => {
-            const fullUrl = uuid();
-            const patientField = resource.resourceType === "AllergyIntolerance" ? "patient" : "subject";
-            entries.push({ fullUrl, resource: { ...resource, [patientField]: subject } });
-            return { reference: fullUrl };
-          });
-        } else {
-          section.emptyReason = {
-            coding: [{ system: "http://terminology.hl7.org/CodeSystem/list-empty-reason", code: "nilknown" }]
-          };
-        }
-        return section;
-      });
-      return {
-        resourceType: "Bundle",
-        type: "document",
-        identifier: { system: "urn:ietf:rfc:3986", value: uuid() },
-        timestamp,
-        entry: [
-          {
-            fullUrl: uuid(),
-            resource: {
-              resourceType: "Composition",
-              status: "final",
-              type: { coding: [{ system: loinc, code: "60591-5" }] },
-              subject,
-              date: timestamp,
-              author: [{ display: "GenomeWatch" }],
-              title: "Patient record",
-              section: compositionSections
-            }
-          },
-          { fullUrl: patientUrl, resource: patient },
-          ...entries
-        ]
-      };
     }
 
     // Encode the encryption key or link payload in the URL-safe format SMART Health Links use.
